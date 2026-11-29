@@ -1,7 +1,10 @@
+-- hop server + autofarmkill
 local Players             = game:GetService("Players")
 local RunService          = game:GetService("RunService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local Workspace           = game:GetService("Workspace")
+local TeleportService     = game:GetService("TeleportService")
+local HttpService         = game:GetService("HttpService")
 local LocalPlayer         = Players.LocalPlayer
 
 -- ══════════════════════════════════════
@@ -18,11 +21,18 @@ _G.striking                      = false
 _G.currentTrack                  = nil
 _G.ragdollCheckDelay             = 0.05
 
+_G.killCount                     = 0
+_G.sessionKills                  = 0
+_G.trackedHealth                 = {}
+_G.hopping                       = false
+
 -- ══════════════════════════════════════
 --  TUNABLES
 -- ══════════════════════════════════════
-local UNDER_OFFSET_Y = 4
+local UNDER_OFFSET_Y = 6
 local M1_INTERVAL    = 0.12
+local KILLS_PER_HOP  = 10
+local SCRIPT_URL     = "https://raw.githubusercontent.com/Catgame-VN/game-sf/refs/heads/main/tsb%20autofarm"
 
 -- ══════════════════════════════════════
 --  HELPERS
@@ -65,7 +75,7 @@ local function faceTarget()
 end
 
 -- ══════════════════════════════════════
---  PUNCH BUTTON LOCATOR (deep search)
+--  PUNCH BUTTON LOCATOR
 -- ══════════════════════════════════════
 local punchCache = nil
 
@@ -89,7 +99,6 @@ local function isPunchCandidate(obj)
     then
         return true
     end
-    -- text content check
     if obj:IsA("TextButton") and obj.Text then
         local t = string.lower(obj.Text)
         if string.find(t, "punch") or string.find(t, "attack") or string.find(t, "m1") then
@@ -103,7 +112,6 @@ local function findPunchButton()
     local pg = LocalPlayer:FindFirstChild("PlayerGui")
     if not pg then return nil end
 
-    -- 1. exact name recursive
     for _, name in ipairs({
         "PunchButton", "M1Button", "AttackButton",
         "Punch", "M1", "Attack", "HitButton", "CombatButton"
@@ -114,7 +122,6 @@ local function findPunchButton()
         end
     end
 
-    -- 2. deep recursive scan of every GuiButton / ImageButton / TextButton
     local candidates = {}
     for _, obj in ipairs(pg:GetDescendants()) do
         if isPunchCandidate(obj) then
@@ -122,7 +129,6 @@ local function findPunchButton()
         end
     end
 
-    -- 3. prefer visible + has size
     for _, obj in ipairs(candidates) do
         if obj.Visible
             and obj.AbsoluteSize.X > 5
@@ -134,12 +140,10 @@ local function findPunchButton()
         end
     end
 
-    -- 4. fallback: any candidate that still exists
     if #candidates > 0 then
         return candidates[1]
     end
 
-    -- 5. last resort: scan CoreGui too (some executors expose it)
     local core = game:GetService("CoreGui")
     if core then
         for _, obj in ipairs(core:GetDescendants()) do
@@ -164,7 +168,6 @@ local function fireM1()
     if punchCache and type(firesignal) == "function" then
         local ok = pcall(firesignal, punchCache.MouseButton1Click)
         if ok then return end
-        -- try Activated too
         pcall(firesignal, punchCache.Activated)
     end
 
@@ -223,6 +226,112 @@ local function spamSkills()
         sendKey(false, key)
     end
 end
+
+-- ══════════════════════════════════════
+--  SERVER HOP + AUTO RE-EXEC
+-- ══════════════════════════════════════
+local function buildReloadPayload()
+    return string.format([[
+task.wait(3)
+pcall(function()
+    local src = game:HttpGet(%q)
+    local fn = loadstring(src)
+    if fn then fn() end
+end)
+]], SCRIPT_URL)
+end
+
+local function queueReload()
+    local payload = buildReloadPayload()
+
+    if type(queue_on_teleport) == "function" then
+        local ok = pcall(queue_on_teleport, payload)
+        if ok then return true end
+    end
+    if type(syn) == "table" and type(syn.queue_on_teleport) == "function" then
+        local ok = pcall(syn.queue_on_teleport, payload)
+        if ok then return true end
+    end
+    if type(queueonteleport) == "function" then
+        local ok = pcall(queueonteleport, payload)
+        if ok then return true end
+    end
+    return false
+end
+
+local function hopServer()
+    if _G.hopping then return end
+    _G.hopping = true
+
+    local queued = queueReload()
+    warn("[TSB] Hopping server. Reload queued:", queued)
+
+    -- Try to find a low-pop public server
+    local function pickServer()
+        local ok, res = pcall(function()
+            local url = string.format(
+                "https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100",
+                game.PlaceId
+            )
+            return HttpService:JSONDecode(game:HttpGet(url))
+        end)
+        if ok and res and res.data then
+            for _, s in ipairs(res.data) do
+                if s.id ~= game.JobId and s.playing < s.maxPlayers - 1 then
+                    return s.id
+                end
+            end
+        end
+        return nil
+    end
+
+    local jobId = pickServer()
+    local ok
+    if jobId then
+        ok = pcall(function()
+            TeleportService:TeleportToPlaceInstance(game.PlaceId, jobId, LocalPlayer)
+        end)
+    end
+    if not ok then
+        pcall(function()
+            TeleportService:Teleport(game.PlaceId, LocalPlayer)
+        end)
+    end
+
+    task.wait(2)
+    _G.hopping = false
+end
+
+-- ══════════════════════════════════════
+--  KILL WATCHER — counts kills, triggers hop
+-- ══════════════════════════════════════
+task.spawn(function()
+    while true do
+        task.wait(0.2)
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p == LocalPlayer then continue end
+            local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+            if not hum then
+                _G.trackedHealth[p] = nil
+                continue
+            end
+            local hp   = hum.Health
+            local prev = _G.trackedHealth[p]
+            if prev and prev > 0 and hp <= 0 then
+                if _G.flag then
+                    _G.killCount    = _G.killCount + 1
+                    _G.sessionKills = _G.sessionKills + 1
+                    warn(string.format("[TSB] Kill #%d (session %d)", _G.killCount, _G.sessionKills))
+                    if _G.killCount >= KILLS_PER_HOP then
+                        _G.killCount = 0
+                        task.spawn(hopServer)
+                    end
+                end
+            end
+            _G.trackedHealth[p] = hp
+        end
+    end
+end)
 
 -- ══════════════════════════════════════
 --  LOOK ABOVE MAP
@@ -335,6 +444,7 @@ task.spawn(function()
         task.wait(M1_INTERVAL)
         if not _G.flag then continue end
         if not _G.player then continue end
+        faceAction = faceTarget
         faceTarget()
         task.wait()
         fireM1()
@@ -458,6 +568,18 @@ combatTab:CreateButton({
 })
 
 combatTab:CreateButton({
+    name     = "Manual Hop",
+    callback = function()
+        Rayfield:Notify({
+            title    = "Hopping",
+            content  = "Đang chuyển server...",
+            duration = 3,
+        })
+        task.spawn(hopServer)
+    end,
+})
+
+combatTab:CreateButton({
     name     = "Debug Punch Button",
     callback = function()
         punchCache = nil
@@ -488,5 +610,35 @@ combatTab:CreateButton({
                 end
             end
         end
+    end,
+})
+
+local statsTab = window:CreateTab({ name = "Stats", icon = 10734951111 })
+
+local killLabel = statsTab:CreateParagraph({
+    title   = "Kill Counter",
+    content = "Session kills: 0 / 10 before hop",
+})
+
+task.spawn(function()
+    while true do
+        task.wait(0.5)
+        if killLabel and killLabel.Set then
+            killLabel:Set(string.format(
+                "Session kills: %d | Next hop at: %d/%d",
+                _G.sessionKills,
+                _G.killCount,
+                KILLS_PER_HOP
+            ))
+        end
+    end
+end)
+
+statsTab:CreateButton({
+    name     = "Reset Kill Count",
+    callback = function()
+        _G.killCount    = 0
+        _G.sessionKills = 0
+        Rayfield:Notify({ title = "Reset", content = "Kill count cleared", duration = 2 })
     end,
 })
