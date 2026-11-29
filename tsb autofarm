@@ -30,7 +30,7 @@ local M1_INTERVAL    = 0.12
 local function getRandomEnemy()
     local list = {}
     for _, p in ipairs(Players:GetPlayers()) do
-        if p \~= LocalPlayer
+        if p ~= LocalPlayer
             and p.Character
             and p.Character:FindFirstChild("Humanoid")
             and p.Character.Humanoid.Health > 0
@@ -379,7 +379,7 @@ repeat
         warn("[TSB] Rayfield failed, retry in 1s... " .. tostring(err))
         task.wait(1)
     end
-until Rayfield \~= nil
+until Rayfield ~= nil
 
 local window = Rayfield:CreateWindow({
     name     = "TSB AutoFarm v2",
