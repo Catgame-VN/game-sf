@@ -20,14 +20,14 @@ end
 local DefaultConfig = {
   Team = "Pirates",
   FastTween = true,
-  AutoHop = false,
-  HopWhenIdle = false,
+  AutoHop = true,
+  HopWhenIdle = true,
   FpsBoost = true,
   FpsCap = 60,
   RemoveSFX = true,
   BlockAcc = true,
   BlackScreen = false,
-  DisableIslandLOD = false,
+  DisableIslandLOD = true,
   ["Buy Haki"] = {
     Skyjump = true,
     Buso = true,
@@ -46,8 +46,8 @@ local DefaultConfig = {
     CakePrince = true,
     PirateRaid = true
   },
-  WebhookEnabled = false,
-  WebhookUrl = "",
+  WebhookEnabled = true,
+  WebhookUrl = "https://discord.com/api/webhooks/1576554476121096355/v5ArozNLnNiDBfY4WlE4qsKBkEqeCoRaE2ozDDSuhp4hDzbaTA4sRti1I8deHaPmxvYh",
   WebhookIntervalMinutes = 5
 }
 
