@@ -3019,10 +3019,26 @@ end
                     if string.find(tostring(v16), "Fruit") then
                       task.spawn(function()
                         local ignoreStoreFruits = ScriptStorage.IgnoreStoreFruits
-                        if table.find(ignoreStoreFruits, v16:GetAttribute("OriginalName")) then
+                        local origName
+                        for _ = 1, 10 do
+                          if not v16 or not v16.Parent then
+                            return
+                          end
+                          origName = v16:GetAttribute("OriginalName")
+                          if origName then
+                            break
+                          end
+                          task.wait(0.3)
+                        end
+                        if not origName then
                           return
                         end
-                        Remotes.CommF_:InvokeServer("StoreFruit", v16:GetAttribute("OriginalName"), v16)
+                        if table.find(ignoreStoreFruits, origName) then
+                          return
+                        end
+                        pcall(function()
+                          Remotes.CommF_:InvokeServer("StoreFruit", origName, v16)
+                        end)
                       end)
                     end
                   else
@@ -21924,7 +21940,15 @@ end
                   if result2.RequirementsMet ~= true then
                     return
                   end
-                  pcall(result.PurchaseGachaAsync, "ZiolesGacha")
+                  local purchaseDone = false
+                  task.spawn(function()
+                    pcall(result.PurchaseGachaAsync, "ZiolesGacha")
+                    purchaseDone = true
+                  end)
+                  local t = tick()
+                  repeat
+                    task.wait(0.5)
+                  until purchaseDone or ((tick() - t) > 15)
                   return
                 end
 
@@ -21963,17 +21987,43 @@ end
                     return
                   end
 
-                  if game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild("SpinnerWindow") then
-                    local closeButton = game:GetService("Players").LocalPlayer.PlayerGui.SpinnerWindow:FindFirstChild("CloseButton", true)
-
-                    if closeButton then
-                      if getconnections then
-                        for _, v17 in ipairs(getconnections(closeButton.MouseButton1Click)) do
-                          v17:Fire()
+                  do
+                    local pg = game:GetService("Players").LocalPlayer:FindFirstChild("PlayerGui")
+                    local spinner = pg and pg:FindFirstChild("SpinnerWindow")
+                    if spinner then
+                      local closeButton = spinner:FindFirstChild("CloseButton", true)
+                      if closeButton then
+                        local closed = false
+                        if type(getconnections) == "function" then
+                          pcall(function()
+                            for _, v17 in ipairs(getconnections(closeButton.MouseButton1Click) or {}) do
+                              if type(v17.Fire) == "function" then
+                                pcall(function() v17:Fire() end)
+                              elseif type(v17.Function) == "function" then
+                                pcall(v17.Function)
+                              end
+                              closed = true
+                            end
+                            for _, v17 in ipairs(getconnections(closeButton.Activated) or {}) do
+                              if type(v17.Fire) == "function" then
+                                pcall(function() v17:Fire() end)
+                              elseif type(v17.Function) == "function" then
+                                pcall(v17.Function)
+                              end
+                              closed = true
+                            end
+                          end)
                         end
-
-                        for _, v17 in ipairs(getconnections(closeButton.Activated)) do
-                          v17:Fire()
+                        if not closed then
+                          if type(firesignal) == "function" then
+                            pcall(firesignal, closeButton.MouseButton1Click)
+                            pcall(firesignal, closeButton.Activated)
+                          end
+                          pcall(function()
+                            if closeButton.Activate then
+                              closeButton:Activate()
+                            end
+                          end)
                         end
                       end
                     end
