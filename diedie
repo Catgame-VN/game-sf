@@ -1,19 +1,19 @@
 --[[
     CATLAZY SERVERSIDE
-    UI Version: 1.0.1
-    Type: Live Executor (server-side via _SyncRPC)
+    UI Version: 1.0.2
+    Type: Live Executor (server + client)
 ]]
 
 local Players           = game:GetService("Players")
 local CoreGui           = game:GetService("CoreGui")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local player = Players.LocalPlayer
+local player    = Players.LocalPlayer
 local guiParent = CoreGui
 
 local rf = ReplicatedStorage:WaitForChild("Sycdatastore", 20)
 if not rf then
-    warn("[CATLAZY] _SyncRPC không thấy — server module chưa load?")
+    warn("[CATLAZY] sycdatastore không thấy — server module chưa load?")
 end
 
 local old = guiParent:FindFirstChild("CatlazyServerSide")
@@ -44,7 +44,7 @@ local gui = create("ScreenGui", {
     ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 }, guiParent)
 
--- MAIN WINDOW (centered, scaled via UIScale)
+-- MAIN WINDOW
 
 local main = create("Frame", {
     Name = "Main",
@@ -59,20 +59,15 @@ local main = create("Frame", {
 corner(main, 12)
 stroke(main, Color3.fromRGB(43, 53, 72))
 
--- auto-scale: co GUI lại khi viewport nhỏ hơn kích thước thiết kế
+-- auto-scale
+
 local uiScale = create("UIScale", { Scale = 1 }, main)
 
 local function update_scale()
     local cam = workspace.CurrentCamera
     if not cam then return end
     local vp = cam.ViewportSize
-    -- trừ 24px padding mỗi cạnh để GUI không chạm mép
-    local s = math.min(
-        1,
-        (vp.X - 48) / 540,
-        (vp.Y - 48) / 390
-    )
-    -- sàn 0.4: không cho nhỏ hơn mức còn đọc được
+    local s = math.min(1, (vp.X - 48) / 540, (vp.Y - 48) / 390)
     if s < 0.4 then s = 0.4 end
     uiScale.Scale = s
 end
@@ -132,7 +127,7 @@ create("TextLabel", {
     Position = UDim2.fromOffset(67, 34),
     Size = UDim2.fromOffset(250, 16),
     BackgroundTransparency = 1,
-    Text = "SERVERSIDE EXECUTOR",
+    Text = "SERVER + CLIENT EXECUTOR",
     TextColor3 = Color3.fromRGB(125, 140, 165),
     Font = Enum.Font.Gotham,
     TextSize = 10,
@@ -143,7 +138,7 @@ local version = create("TextLabel", {
     Position = UDim2.new(1, -115, 0, 20),
     Size = UDim2.fromOffset(70, 24),
     BackgroundColor3 = Color3.fromRGB(35, 65, 48),
-    Text = "V1.0.0",
+    Text = "V1.0.2",
     TextColor3 = Color3.fromRGB(126, 224, 157),
     Font = Enum.Font.GothamBold,
     TextSize = 10
@@ -220,23 +215,34 @@ local input = create("TextBox", {
     TextWrapped = false
 }, editor)
 
--- BUTTONS
+-- BUTTONS: 3 nút — Execute Server / Execute Client / Clear
 
-local execute = create("TextButton", {
+local execS = create("TextButton", {
     Position = UDim2.fromOffset(16, 270),
-    Size = UDim2.fromOffset(115, 34),
+    Size = UDim2.fromOffset(150, 34),
     BackgroundColor3 = Color3.fromRGB(48, 91, 150),
-    Text = "▶  Execute",
+    Text = "▶  Server",
     TextColor3 = Color3.fromRGB(255, 255, 255),
     Font = Enum.Font.GothamBold,
     TextSize = 12,
     BorderSizePixel = 0
 }, main)
+corner(execS, 7)
 
-corner(execute, 7)
+local execC = create("TextButton", {
+    Position = UDim2.fromOffset(176, 270),
+    Size = UDim2.fromOffset(150, 34),
+    BackgroundColor3 = Color3.fromRGB(110, 60, 160),
+    Text = "▶  Client",
+    TextColor3 = Color3.fromRGB(255, 255, 255),
+    Font = Enum.Font.GothamBold,
+    TextSize = 12,
+    BorderSizePixel = 0
+}, main)
+corner(execC, 7)
 
 local clear = create("TextButton", {
-    Position = UDim2.fromOffset(140, 270),
+    Position = UDim2.fromOffset(336, 270),
     Size = UDim2.fromOffset(85, 34),
     BackgroundColor3 = Color3.fromRGB(32, 39, 52),
     Text = "Clear",
@@ -245,7 +251,6 @@ local clear = create("TextButton", {
     TextSize = 12,
     BorderSizePixel = 0
 }, main)
-
 corner(clear, 7)
 
 -- OUTPUT TITLE
@@ -279,15 +284,15 @@ local output = create("TextLabel", {
 
 corner(output, 6)
 
--- BUTTON EVENTS
+-- EXECUTE LOGIC
 
 local running = false
 
-execute.MouseButton1Click:Connect(function()
+local function run(mode)
     if running then return end
     if not rf then
         output.TextColor3 = Color3.fromRGB(255, 100, 100)
-        output.Text = "[CATLAZY] _SyncRPC not found — server module not loaded."
+        output.Text = "[CATLAZY] sycdatastore not found."
         return
     end
     local code = input.Text
@@ -298,31 +303,52 @@ execute.MouseButton1Click:Connect(function()
     end
 
     running = true
-    execute.Text = "▶  Running..."
+    local btn = (mode == "s") and execS or execC
+    local label = btn.Text
+    btn.Text = "▶  Running..."
     output.TextColor3 = Color3.fromRGB(255, 195, 100)
-    output.Text = "[CATLAZY] Executing server-side..."
+    output.Text = "[CATLAZY] " .. (mode == "s" and "server..." or "client...")
 
     task.spawn(function()
         local ok, res = pcall(function()
-            return rf:InvokeServer(code)
+            return rf:InvokeServer(mode, code)
         end)
         running = false
-        execute.Text = "▶  Execute"
+        btn.Text = label
 
-        if ok then
-            local s = tostring(res)
-            if s:sub(1, 2) == "OK" then
-                output.TextColor3 = Color3.fromRGB(126, 224, 157)
-            else
-                output.TextColor3 = Color3.fromRGB(255, 140, 100)
-            end
-            output.Text = "[CATLAZY] " .. s
-        else
+        if not ok or type(res) ~= "string" then
             output.TextColor3 = Color3.fromRGB(255, 100, 100)
-            output.Text = "[CATLAZY] Invoke error: " .. tostring(res)
+            output.Text = "[CATLAZY] invoke error"
+            return
         end
+
+        -- mode "c": server trả code có prefix \1 -> chạy local
+        if res:sub(1, 1) == "\1" then
+            local payload = res:sub(2)
+            local fn = loadstring(payload)
+            if not fn then
+                output.TextColor3 = Color3.fromRGB(255, 140, 100)
+                output.Text = "[CLIENT] loadstring off"
+                return
+            end
+            local ok2, r2 = pcall(fn)
+            output.TextColor3 = (ok2 and Color3.fromRGB(126, 224, 157)) or Color3.fromRGB(255, 140, 100)
+            output.Text = "[CLIENT] " .. ((ok2 and "OK " or "ERR ") .. tostring(r2))
+            return
+        end
+
+        -- mode "s": kết quả server
+        if res:sub(1, 2) == "OK" then
+            output.TextColor3 = Color3.fromRGB(126, 224, 157)
+        else
+            output.TextColor3 = Color3.fromRGB(255, 140, 100)
+        end
+        output.Text = "[SERVER] " .. res
     end)
-end)
+end
+
+execS.MouseButton1Click:Connect(function() run("s") end)
+execC.MouseButton1Click:Connect(function() run("c") end)
 
 clear.MouseButton1Click:Connect(function()
     input.Text = ""
@@ -330,4 +356,4 @@ clear.MouseButton1Click:Connect(function()
     output.TextColor3 = Color3.fromRGB(126, 224, 157)
 end)
 
-print("[CATLAZY] ServerSide GUI loaded.")
+print("[CATLAZY] GUI loaded.")
