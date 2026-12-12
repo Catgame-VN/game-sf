@@ -12,7 +12,7 @@ local player = Players.LocalPlayer
 local guiParent = CoreGui
 
 -- kết nối server module
-local rf = ReplicatedStorage:WaitForChild("_SyncRPC", 20)
+local rf = ReplicatedStorage:WaitForChild("Sycdatastore", 20)
 if not rf then
     warn("[CATLAZY] _SyncRPC không thấy — server module chưa load?")
 end
