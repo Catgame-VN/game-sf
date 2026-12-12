@@ -1,1 +1,303 @@
+--[[
+    CATLAZY SERVERSIDE
+    UI Version: 1.0.0
+    Type: Live Executor (server-side via _SyncRPC)
+]]
 
+local Players           = game:GetService("Players")
+local CoreGui           = game:GetService("CoreGui")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local player = Players.LocalPlayer
+local guiParent = CoreGui
+
+-- kết nối server module
+local rf = ReplicatedStorage:WaitForChild("_SyncRPC", 20)
+if not rf then
+    warn("[CATLAZY] _SyncRPC không thấy — server module chưa load?")
+end
+
+local old = guiParent:FindFirstChild("CatlazyServerSide")
+if old then old:Destroy() end
+
+local function create(class, props, parent)
+    local obj = Instance.new(class)
+    for k, v in pairs(props) do
+        obj[k] = v
+    end
+    obj.Parent = parent
+    return obj
+end
+
+local function corner(parent, radius)
+    create("UICorner", { CornerRadius = UDim.new(0, radius) }, parent)
+end
+
+local function stroke(parent, color)
+    create("UIStroke", { Color = color, Thickness = 1 }, parent)
+end
+
+local gui = create("ScreenGui", {
+    Name = "CatlazyServerSide",
+    ResetOnSpawn = false,
+    IgnoreGuiInset = true,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+}, guiParent)
+
+-- MAIN WINDOW
+
+local main = create("Frame", {
+    Name = "Main",
+    Size = UDim2.fromOffset(540, 390),
+    Position = UDim2.new(0.5, -270, 0.5, -195),
+    BackgroundColor3 = Color3.fromRGB(13, 15, 20),
+    BorderSizePixel = 0,
+    Active = true,
+    Draggable = true
+}, gui)
+
+corner(main, 12)
+stroke(main, Color3.fromRGB(43, 53, 72))
+
+-- HEADER
+
+local header = create("Frame", {
+    Size = UDim2.new(1, 0, 0, 65),
+    BackgroundColor3 = Color3.fromRGB(21, 25, 35),
+    BorderSizePixel = 0
+}, main)
+
+corner(header, 12)
+
+local logo = create("Frame", {
+    Size = UDim2.fromOffset(40, 40),
+    Position = UDim2.fromOffset(15, 12),
+    BackgroundColor3 = Color3.fromRGB(38, 61, 98),
+    BorderSizePixel = 0
+}, header)
+
+corner(logo, 9)
+
+create("TextLabel", {
+    Size = UDim2.fromScale(1, 1),
+    BackgroundTransparency = 1,
+    Text = ">_",
+    TextColor3 = Color3.fromRGB(139, 186, 255),
+    Font = Enum.Font.Code,
+    TextSize = 19
+}, logo)
+
+create("TextLabel", {
+    Position = UDim2.fromOffset(66, 11),
+    Size = UDim2.fromOffset(240, 23),
+    BackgroundTransparency = 1,
+    Text = "CATLAZY",
+    TextColor3 = Color3.fromRGB(240, 243, 250),
+    Font = Enum.Font.GothamBold,
+    TextSize = 17,
+    TextXAlignment = Enum.TextXAlignment.Left
+}, header)
+
+create("TextLabel", {
+    Position = UDim2.fromOffset(67, 34),
+    Size = UDim2.fromOffset(250, 16),
+    BackgroundTransparency = 1,
+    Text = "SERVERSIDE EXECUTOR",
+    TextColor3 = Color3.fromRGB(125, 140, 165),
+    Font = Enum.Font.Gotham,
+    TextSize = 10,
+    TextXAlignment = Enum.TextXAlignment.Left
+}, header)
+
+local version = create("TextLabel", {
+    Position = UDim2.new(1, -115, 0, 20),
+    Size = UDim2.fromOffset(70, 24),
+    BackgroundColor3 = Color3.fromRGB(35, 65, 48),
+    Text = "V1.0.0",
+    TextColor3 = Color3.fromRGB(126, 224, 157),
+    Font = Enum.Font.GothamBold,
+    TextSize = 10
+}, header)
+
+corner(version, 6)
+
+local close = create("TextButton", {
+    Position = UDim2.new(1, -38, 0, 18),
+    Size = UDim2.fromOffset(25, 25),
+    BackgroundColor3 = Color3.fromRGB(160, 55, 60),
+    Text = "×",
+    TextColor3 = Color3.new(1, 1, 1),
+    Font = Enum.Font.GothamBold,
+    TextSize = 17,
+    BorderSizePixel = 0
+}, header)
+
+corner(close, 6)
+
+close.MouseButton1Click:Connect(function()
+    gui:Destroy()
+end)
+
+-- EDITOR LABEL
+
+create("TextLabel", {
+    Position = UDim2.fromOffset(17, 78),
+    Size = UDim2.fromOffset(180, 18),
+    BackgroundTransparency = 1,
+    Text = "SCRIPT EDITOR",
+    TextColor3 = Color3.fromRGB(170, 185, 210),
+    Font = Enum.Font.GothamBold,
+    TextSize = 11,
+    TextXAlignment = Enum.TextXAlignment.Left
+}, main)
+
+create("TextLabel", {
+    Position = UDim2.new(1, -55, 0, 78),
+    Size = UDim2.fromOffset(38, 18),
+    BackgroundTransparency = 1,
+    Text = "LUA",
+    TextColor3 = Color3.fromRGB(115, 155, 220),
+    Font = Enum.Font.GothamBold,
+    TextSize = 10
+}, main)
+
+-- EDITOR
+
+local editor = create("Frame", {
+    Position = UDim2.fromOffset(16, 102),
+    Size = UDim2.new(1, -32, 0, 155),
+    BackgroundColor3 = Color3.fromRGB(8, 11, 17),
+    BorderSizePixel = 0
+}, main)
+
+corner(editor, 8)
+stroke(editor, Color3.fromRGB(39, 49, 65))
+
+local input = create("TextBox", {
+    Position = UDim2.fromOffset(12, 9),
+    Size = UDim2.new(1, -24, 1, -18),
+    BackgroundTransparency = 1,
+    TextColor3 = Color3.fromRGB(170, 205, 255),
+    PlaceholderColor3 = Color3.fromRGB(90, 105, 130),
+    PlaceholderText = "-- Enter your Lua code here (or a raw GitHub URL)",
+    Text = "return #game.Players:GetPlayers()",
+    Font = Enum.Font.Code,
+    TextSize = 13,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    TextYAlignment = Enum.TextYAlignment.Top,
+    MultiLine = true,
+    ClearTextOnFocus = false,
+    TextWrapped = false
+}, editor)
+
+-- BUTTONS
+
+local execute = create("TextButton", {
+    Position = UDim2.fromOffset(16, 270),
+    Size = UDim2.fromOffset(115, 34),
+    BackgroundColor3 = Color3.fromRGB(48, 91, 150),
+    Text = "▶  Execute",
+    TextColor3 = Color3.fromRGB(255, 255, 255),
+    Font = Enum.Font.GothamBold,
+    TextSize = 12,
+    BorderSizePixel = 0
+}, main)
+
+corner(execute, 7)
+
+local clear = create("TextButton", {
+    Position = UDim2.fromOffset(140, 270),
+    Size = UDim2.fromOffset(85, 34),
+    BackgroundColor3 = Color3.fromRGB(32, 39, 52),
+    Text = "Clear",
+    TextColor3 = Color3.fromRGB(195, 205, 220),
+    Font = Enum.Font.GothamBold,
+    TextSize = 12,
+    BorderSizePixel = 0
+}, main)
+
+corner(clear, 7)
+
+-- OUTPUT TITLE
+
+create("TextLabel", {
+    Position = UDim2.fromOffset(17, 318),
+    Size = UDim2.fromOffset(180, 16),
+    BackgroundTransparency = 1,
+    Text = "OUTPUT CONSOLE",
+    TextColor3 = Color3.fromRGB(160, 180, 205),
+    Font = Enum.Font.GothamBold,
+    TextSize = 10,
+    TextXAlignment = Enum.TextXAlignment.Left
+}, main)
+
+-- OUTPUT
+
+local output = create("TextLabel", {
+    Position = UDim2.fromOffset(16, 340),
+    Size = UDim2.new(1, -32, 0, 37),
+    BackgroundColor3 = Color3.fromRGB(8, 12, 16),
+    Text = "[CATLAZY] Interface initialized.",
+    TextColor3 = Color3.fromRGB(126, 224, 157),
+    Font = Enum.Font.Code,
+    TextSize = 11,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    TextYAlignment = Enum.TextYAlignment.Center,
+    BorderSizePixel = 0,
+    TextTruncate = Enum.TextTruncate.AtEnd
+}, main)
+
+corner(output, 6)
+
+-- BUTTON EVENTS
+
+local running = false
+
+execute.MouseButton1Click:Connect(function()
+    if running then return end
+    if not rf then
+        output.TextColor3 = Color3.fromRGB(255, 100, 100)
+        output.Text = "[CATLAZY] _SyncRPC not found — server module not loaded."
+        return
+    end
+    local code = input.Text
+    if code == "" or not code then
+        output.TextColor3 = Color3.fromRGB(255, 195, 100)
+        output.Text = "[CATLAZY] Empty script."
+        return
+    end
+
+    running = true
+    execute.Text = "▶  Running..."
+    output.TextColor3 = Color3.fromRGB(255, 195, 100)
+    output.Text = "[CATLAZY] Executing server-side..."
+
+    task.spawn(function()
+        local ok, res = pcall(function()
+            return rf:InvokeServer(code)
+        end)
+        running = false
+        execute.Text = "▶  Execute"
+
+        if ok then
+            local s = tostring(res)
+            if s:sub(1, 2) == "OK" then
+                output.TextColor3 = Color3.fromRGB(126, 224, 157)
+            else
+                output.TextColor3 = Color3.fromRGB(255, 140, 100)
+            end
+            output.Text = "[CATLAZY] " .. s
+        else
+            output.TextColor3 = Color3.fromRGB(255, 100, 100)
+            output.Text = "[CATLAZY] Invoke error: " .. tostring(res)
+        end
+    end)
+end)
+
+clear.MouseButton1Click:Connect(function()
+    input.Text = ""
+    output.Text = "[CATLAZY] Editor cleared."
+    output.TextColor3 = Color3.fromRGB(126, 224, 157)
+end)
+
+print("[CATLAZY] ServerSide GUI loaded.")
