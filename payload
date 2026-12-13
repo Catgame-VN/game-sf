@@ -1,2 +1,2 @@
-local mod = require()
+local mod = require(76450393407963)
 if type(mod) == "function" then mod(game) end
